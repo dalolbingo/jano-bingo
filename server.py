@@ -523,7 +523,9 @@ def notify_req(rtype, uid, amt, md, det, reference=None):
   else:
     hdr = '🔔 አዲስ የወጪ (WITHDRAW) ጥያቄ!'
     kb.row(IBtn('✅ ተልኳል', callback_data=f'ap_wd_{rid}'), IBtn('❌ ሰርዝና መልስ', callback_data=f'rj_wd_{rid}'))
-  try: bot.send_message(ADMIN_ID, f'{hdr}\n\n🆔 #{rid}\n👤 {u["name"]}\n📱 Player ID: {u["phone"] or "Not registered"}\n💵 {float(amt):.2f} ETB\n🏦 {md}\n📝 {det}', reply_markup=kb)
+  try:
+    bonus_line = f'\n🎁 100% deposit bonus on approval: +{float(amt):.2f} ETB' if rtype == 'deposit' else ''
+    bot.send_message(ADMIN_ID, f'{hdr}\n\n🆔 #{rid}\n👤 {u["name"]}\n📱 Player ID: {u["phone"] or "Not registered"}\n💵 {float(amt):.2f} ETB{bonus_line}\n🏦 {md}\n📝 {det}', reply_markup=kb)
   except Exception: pass
   return rid
 
@@ -908,14 +910,19 @@ if bot:
             uid, amt = rq['uid'], float(rq['amount'] or 0)
             if rt == 'dep' and act == 'ap':
               c.execute("UPDATE requests SET status='approved' WHERE id=?", (rid,))
-              c.execute('UPDATE users SET play_wallet=play_wallet+? WHERE uid=?', (amt, uid))
+              deposit_bonus = round(amt, 2)
+              total_credit = round(amt + deposit_bonus, 2)
+              c.execute('UPDATE users SET play_wallet=play_wallet+? WHERE uid=?', (total_credit, uid))
               add_tx(c, uid, '💰', f'ገቢ ጸድቋል ({rq["method"]})', amt)
+              add_tx(c, uid, '🎁', '100% Deposit Bonus', deposit_bonus)
               ref_user = c.execute('SELECT referred_by FROM users WHERE uid=?', (uid,)).fetchone()
               if ref_user and ref_user['referred_by']:
                 c.execute('UPDATE users SET play_wallet=play_wallet+10 WHERE uid=?', (ref_user['referred_by'],))
                 c.execute('UPDATE users SET referred_by=NULL WHERE uid=?', (uid,))
                 add_tx(c, ref_user['referred_by'], '🎁', 'የግብዣ ሽልማት', 10.0)
               outcome = 'deposit_approved'
+              approved_bonus = deposit_bonus
+              approved_total = total_credit
             elif rt == 'dep':
               c.execute("UPDATE requests SET status='rejected' WHERE id=?", (rid,))
               outcome = 'deposit_rejected'
@@ -955,7 +962,7 @@ if bot:
       if outcome == 'insufficient':
         return bot.send_message(call.message.chat.id, '❌ Player balance is too low. The request remains pending; add funds or reject it.')
       status_text = {
-        'deposit_approved': f'\n\n✅ Approved (+{amt:.2f} ETB)',
+        'deposit_approved': f'\n\n✅ Approved (+{amt:.2f} ETB)\n🎁 100% bonus (+{approved_bonus:.2f} ETB)\n💰 Total credited: {approved_total:.2f} ETB',
         'deposit_rejected': '\n\n❌ Rejected',
         'withdraw_paid': f'\n\n✅ Marked as paid ({amt:.2f} ETB)',
         'withdraw_rejected_refunded': '\n\n❌ Rejected (previous deduction refunded)',
@@ -969,7 +976,7 @@ if bot:
         except Exception: pass
       try:
         if outcome == 'deposit_approved':
-          bot.send_message(uid, f'🎉 Your {amt:.2f} ETB deposit has been approved!')
+          bot.send_message(uid, f'🎉 Your {amt:.2f} ETB deposit has been approved!\n🎁 100% deposit bonus: +{approved_bonus:.2f} ETB\n💰 Total added to your balance: {approved_total:.2f} ETB')
         elif outcome == 'deposit_rejected':
           bot.send_message(uid, f'❌ Your {amt:.2f} ETB deposit request was rejected. Please contact admin.')
         elif outcome == 'withdraw_paid':
