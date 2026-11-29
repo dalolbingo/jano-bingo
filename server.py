@@ -667,13 +667,12 @@ if bot:
     with get_db() as c:
       row = c.execute('SELECT phone FROM users WHERE uid=? FOR UPDATE', (m.from_user.id,)).fetchone()
       if row and not row['phone']:
-        c.execute('UPDATE users SET phone=?,play_wallet=play_wallet+10 WHERE uid=?', (phone, m.from_user.id))
-        add_tx(c, m.from_user.id, '🎁', 'የአዲስ ምዝገባ ቦነስ', 10.0)
+        c.execute('UPDATE users SET phone=? WHERE uid=?', (phone, m.from_user.id))
         awarded = True
     if awarded:
-      bot.send_message(m.chat.id, f'✅ በተሳካ ሁኔታ ተመዝግበዋል! ({phone})\n\n🎁 የምዝገባ ቦነስ: +10 ETB\n💰 10 ብር ወደ ባላንስዎ ተጨምሯል።', reply_markup=ReplyKeyboardRemove())
+      bot.send_message(m.chat.id, f'✅ በተሳካ ሁኔታ ተመዝግበዋል! ({phone})\\n💰 ቦነስ የሚጨመረው ዴፖዚትዎ ሲፈቀድ ብቻ ነው።', reply_markup=ReplyKeyboardRemove())
     else:
-      bot.send_message(m.chat.id, f'✅ አስቀድመው ተመዝግበዋል! ({phone})\n🎁 የ10 ETB የምዝገባ ቦነስ አንድ ጊዜ ብቻ ይሰጣል።', reply_markup=ReplyKeyboardRemove())
+      bot.send_message(m.chat.id, f'✅ አስቀድመው ተመዝግበዋል! ({phone})', reply_markup=ReplyKeyboardRemove())
     with open(ensure_welcome_banner(), 'rb') as photo:
       bot.send_photo(m.chat.id, photo, caption='👋 Welcome to Jano Bingo! Choose an option below 👇', reply_markup=menu_kb(m.from_user.id))
 
@@ -915,11 +914,6 @@ if bot:
               c.execute('UPDATE users SET play_wallet=play_wallet+? WHERE uid=?', (total_credit, uid))
               add_tx(c, uid, '💰', f'ገቢ ጸድቋል ({rq["method"]})', amt)
               add_tx(c, uid, '🎁', '100% Deposit Bonus', deposit_bonus)
-              ref_user = c.execute('SELECT referred_by FROM users WHERE uid=?', (uid,)).fetchone()
-              if ref_user and ref_user['referred_by']:
-                c.execute('UPDATE users SET play_wallet=play_wallet+10 WHERE uid=?', (ref_user['referred_by'],))
-                c.execute('UPDATE users SET referred_by=NULL WHERE uid=?', (uid,))
-                add_tx(c, ref_user['referred_by'], '🎁', 'የግብዣ ሽልማት', 10.0)
               outcome = 'deposit_approved'
               approved_bonus = deposit_bonus
               approved_total = total_credit
